@@ -1,0 +1,160 @@
+import curses
+import random
+
+SIZE = 4
+
+def init_board():
+    board = [[0]*SIZE for _ in range(SIZE)]
+    add_tile(board)
+    add_tile(board)
+    return board
+
+def add_tile(board):
+    empty = [(r,c) for r in range(SIZE) for c in range(SIZE) if board[r][c]==0]
+    if empty:
+        r,c = random.choice(empty)
+        board[r][c] = 4 if random.random() < 0.1 else 2
+
+def move_left(row):
+    new = [i for i in row if i != 0]
+    merged = []
+    score = 0
+    i = 0
+    while i < len(new):
+        if i+1 < len(new) and new[i] == new[i+1]:
+            merged.append(new[i]*2)
+            score += new[i]*2
+            i += 2
+        else:
+            merged.append(new[i])
+            i += 1
+    merged += [0]*(SIZE - len(merged))
+    return merged, score, merged != row
+
+def rotate_clock(board):
+    return [list(reversed(col)) for col in zip(*board)]
+
+def move_board(board, direction):
+    tmp = [row[:] for row in board]
+    score = 0
+    moved = False
+
+    if direction == "left":
+        new_board = []
+        for r in tmp:
+            nr, sc, mv = move_left(r)
+            new_board.append(nr)
+            score += sc
+            moved = moved or mv
+        return new_board, score, moved
+
+    if direction == "right":
+        new_board = []
+        for r in tmp:
+            rv = list(reversed(r))
+            nr, sc, mv = move_left(rv)
+            nr = list(reversed(nr))
+            new_board.append(nr)
+            score += sc
+            moved = moved or mv
+        return new_board, score, moved
+
+    if direction == "up":
+        cols = [[tmp[r][c] for r in range(SIZE)] for c in range(SIZE)]
+        new_cols = []
+        for col in cols:
+            nr, sc, mv = move_left(col)
+            new_cols.append(nr)
+            score += sc
+            moved = moved or mv
+        new_board = [[new_cols[c][r] for c in range(SIZE)] for r in range(SIZE)]
+        return new_board, score, moved
+
+    if direction == "down":
+        cols = [[tmp[r][c] for r in range(SIZE)] for c in range(SIZE)]
+        new_cols = []
+        for col in cols:
+            rv = list(reversed(col))
+            nr, sc, mv = move_left(rv)
+            nr = list(reversed(nr))
+            new_cols.append(nr)
+            score += sc
+            moved = moved or mv
+        new_board = [[new_cols[c][r] for c in range(SIZE)] for r in range(SIZE)]
+        return new_board, score, moved
+
+    return board, 0, False
+
+def can_move(board):
+    for r in range(SIZE):
+        for c in range(SIZE):
+            if board[r][c] == 0:
+                return True
+    for r in range(SIZE):
+        for c in range(SIZE-1):
+            if board[r][c] == board[r][c+1]:
+                return True
+    for c in range(SIZE):
+        for r in range(SIZE-1):
+            if board[r][c] == board[r+1][c]:
+                return True
+    return False
+
+def draw(stdscr, board, score):
+    stdscr.clear()
+    h,w = stdscr.getmaxyx()
+    start_x = 2
+    start_y = 2
+
+    stdscr.addstr(0,0, f"2048  |  Score: {score}")
+    for r in range(SIZE):
+        for c in range(SIZE):
+            val = board[r][c]
+            cell = str(val) if val else "."
+            stdscr.addstr(start_y + r*2, start_x + c*6, cell.center(5))
+    stdscr.addstr(start_y + SIZE*2 + 1, 2, "Arrows/WASD = Move | R = Restart | Q = Quit")
+    stdscr.refresh()
+
+def main(stdscr):
+    curses.curs_set(0)
+    stdscr.keypad(True)
+
+    board = init_board()
+    score = 0
+
+    while True:
+        draw(stdscr, board, score)
+
+        if not can_move(board):
+            stdscr.addstr(15, 2, "GAME OVER! Press R to restart or Q to quit.")
+            stdscr.refresh()
+            ch = stdscr.getch()
+            if ch in (ord('q'), ord('Q')):
+                break
+            if ch in (ord('r'), ord('R')):
+                board = init_board()
+                score = 0
+            continue
+
+        ch = stdscr.getch()
+        if ch in (ord('q'), ord('Q')):
+            break
+        if ch in (ord('r'), ord('R')):
+            board = init_board()
+            score = 0
+            continue
+
+        key = None
+        if ch in (curses.KEY_LEFT, ord('a'), ord('A')): key = "left"
+        if ch in (curses.KEY_RIGHT, ord('d'), ord('D')): key = "right"
+        if ch in (curses.KEY_UP, ord('w'), ord('W')): key = "up"
+        if ch in (curses.KEY_DOWN, ord('s'), ord('S')): key = "down"
+
+        if key:
+            new, sc, moved = move_board(board, key)
+            if moved:
+                board = new
+                score += sc
+                add_tile(board)
+
+curses.wrapper(main)
